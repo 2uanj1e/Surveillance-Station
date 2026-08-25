@@ -29,7 +29,7 @@ support/9.3.0-12139-x86_64/verify.sh
 This checks:
 
 1. `activated.sh` shell syntax;
-2. all nine files expected by its `PATCH_FILES` array;
+2. all nine files expected by its `PATCH_FILES` array, including an exact-official guard for `sscmshostd`;
 3. baseline and modified SHA-256 values;
 4. exact manifest-only byte differences;
 5. unchanged file sizes and x86_64 ELF headers;
@@ -39,12 +39,14 @@ The compatibility work is statically verified. A real DSM run is still required 
 
 ## Patch design notes
 
-- Seven files contain fixed-width changes: `libssutils.so`, `sscmshostd`, `sscamerad`, `sscored`, `ssdaemonmonitord`, `ssroutined`, and `ssmessaged`.
+- Six files contain fixed-width changes: `libssutils.so`, `sscamerad`, `sscored`, `ssdaemonmonitord`, `ssroutined`, and `ssmessaged`.
+- The earlier `sscmshostd` entry-point changes were removed after the full-package audit showed that 9.3 had already deleted the old MonoTime preconditions, leaving only the legitimate `SlaveDataCache::SyncToFile` work. The payload now keeps this file byte-identical to the official 12139 binary.
 - Follow-up testing reproduced a recording failure at approximately 3000 seconds while RTSP and real IDR frames continued. The timing matches an approximately 1800-second segment boundary plus the 1200-second `StmMuxerExec::ChkExceedTimeClosing` grace period.
-- The `sscamerad` candidate keeps the 1200-second safety timeout intact. It instead jumps over the 9.3 CommonCfg anomaly handler at file offset `0xB58A9`, and at `0xCFF2D` preserves the actual `MediaBlock::IsAVC1()` result rather than OR-ing in the hidden override.
+- The `sscamerad` candidate keeps the 1200-second safety timeout intact. It instead jumps over the 9.3 opaque shared-state/time anomaly handler at file offset `0xB58A9`, and at `0xCFF2D` preserves the actual `MediaBlock::IsAVC1()` result rather than OR-ing in the override. The exact domain meaning of the stripped shared object is not claimed.
 - `libssffmpegutils.so` and `ssexechelperd` remain unchanged because their direct 9.2.5 gate successors already follow the normal path.
 - `BINARY_DIFF.tsv` is the human-readable offset table; `patch-manifest.json` is the machine-verifiable source of truth.
 - See `REGRESSION-3000S.md` for evidence, decision boundaries, and the live acceptance test.
+- See `AUDIT-ALL-ELF.md` for the 12,489-file/207-ELF audit, historical branch mappings, the separate `sswebstreamd` watchpoint, and the reasons other candidates were not added.
 
 ## Rollback
 

@@ -72,21 +72,9 @@
     {
       "path": "sbin/sscmshostd",
       "baseline_sha256": "7654d6660c0d5bfd74d13e38de76cb67d1a10c4e05090164344adb68f26da0e9",
-      "patches": [
-        {
-          "offset": "0x225e0",
-          "expected": "534889",
-          "replacement": "31c0c3",
-          "note": "CmsCommMgr periodic method: return success"
-        },
-        {
-          "offset": "0x23540",
-          "expected": "415455",
-          "replacement": "31c0c3",
-          "note": "CMS validation helper: return success"
-        }
-      ],
-      "patched_sha256": "5bf9d50ce939e75446e6b652d9c6b42c97e65d03f9ab5cfc57261a0c1686d5d8"
+      "patches": [],
+      "note": "9.3 removed the old MonoTime preconditions; preserve the remaining SlaveDataCache::SyncToFile work",
+      "patched_sha256": "7654d6660c0d5bfd74d13e38de76cb67d1a10c4e05090164344adb68f26da0e9"
     },
     {
       "path": "sbin/sscamerad",
@@ -96,7 +84,7 @@
           "offset": "0xb58a9",
           "expected": "751d",
           "replacement": "eb45",
-          "note": "jump directly to the normal path and bypass the 9.3 CommonCfg status/time anomaly handler"
+          "note": "jump directly to the normal merge point and bypass the 9.3 opaque shared-state/time anomaly handler"
         },
         {
           "offset": "0xcff2d",
@@ -105,7 +93,7 @@
           "note": "preserve the real MediaBlock::IsAVC1 result and ignore the 9.3 hidden override"
         }
       ],
-      "note": "follow-up candidate for the approximately 3000-second MP4 rotation regression; bypasses 9.3 CommonCfg/AVC1 anomaly overrides without changing the 1200-second muxer safety timeout",
+      "note": "follow-up candidate for the approximately 3000-second MP4 rotation regression; bypasses 9.3 shared-state/AVC1 anomaly overrides without changing the 1200-second muxer safety timeout",
       "patched_sha256": "616d97a0e86f120fb0b80ec176fca9384f02cb7d3d596a13e760a9b7a1009861"
     },
     {

@@ -36,6 +36,7 @@ If this code helps and you wish to support me:
 - Payload: `patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139`
 - Reproducible byte-patch manifest: `support/9.3.0-12139-x86_64/patch-manifest.json`
 - 3000-second recording regression analysis: `support/9.3.0-12139-x86_64/REGRESSION-3000S.md`
+- Full-package 12,489-file / 207-ELF audit: `support/9.3.0-12139-x86_64/AUDIT-ALL-ELF.md`
 - Static verification:
 
 ```shell

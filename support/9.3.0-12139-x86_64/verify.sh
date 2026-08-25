@@ -29,10 +29,15 @@ if script_files != manifest_files:
     )
 
 payload = root / manifest["output_root"]
+baseline = root / manifest["baseline_root"]
 for relpath in script_files:
     path = payload / relpath
     if not path.is_file():
         raise SystemExit(f"missing payload file: {path}")
+
+cms_rel = Path("sbin/sscmshostd")
+if (payload / cms_rel).read_bytes() != (baseline / cms_rel).read_bytes():
+    raise SystemExit("sscmshostd must remain byte-identical to the 12139 official binary")
 
 support = root / "support/9.3.0-12139-x86_64"
 baseline_sums = "".join(
@@ -77,6 +82,7 @@ if cam[0xD6882:0xD6888] != bytes.fromhex("81feaf040000") or cam[0xD688F:0xD6891]
     raise SystemExit("sscamerad 1200-second safety timeout changed unexpectedly")
 print(f"OK activated.sh resolver payload: {manifest['version']} {manifest['architecture']} ({len(script_files)} files)")
 print("OK support artifacts: BASELINE_SHA256SUMS MODIFIED_SHA256SUMS BINARY_DIFF.tsv")
+print("OK sscmshostd guard: official SyncToFile implementation preserved")
 print("OK sscamerad regression guard: normal-path target=0xb58f0, real IsAVC1 preserved, 1200-second timeout intact")
 PY
 

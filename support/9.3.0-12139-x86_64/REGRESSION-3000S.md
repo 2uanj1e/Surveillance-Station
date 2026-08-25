@@ -37,10 +37,10 @@ The first merged 12139 payload left `sscamerad` identical to the official binary
 
 | File offset | Original | Candidate | Effect |
 |---:|---|---|---|
-| `0xB58A9` | `75 1D` | `EB 45` | Jump directly to the normal path, bypassing both the CommonCfg status override and its 93600-second anomaly handler. |
+| `0xB58A9` | `75 1D` | `EB 45` | Jump directly to the normal merge point, bypassing both the opaque shared-state override and its 93600-second anomaly handler. |
 | `0xCFF2D` | `0A 44 24 23` | `90 90 90 90` | Keep the real `MediaBlock::IsAVC1()` result; do not OR in the hidden status/time override. |
 
-Normal-state behavior is unchanged: the original code already reaches the same path when CommonCfg is healthy, and the removed OR is a no-op when the local override is zero.
+Normal-state behavior is unchanged: the original code already reaches the same path when the shared state is healthy, and the removed OR is a no-op when the local override is zero. The stripped object's exact domain meaning is not proven by the static analysis.
 
 The candidate deliberately leaves `StmMuxerExec::ChkExceedTimeClosing` unchanged. Disabling that timeout would only keep an oversized current file open and would mask the missing-I-frame state rather than restore proper MP4 rotation.
 
