@@ -15,3 +15,4 @@ sbin/ssdaemonmonitord	0x7816	01	00	disable the periodic monitor flag
 sbin/ssroutined	0x18af2	0f8879080000	909090909090	continue the key reconciliation path for negative deltas
 sbin/ssroutined	0x1936b	0f8987f7ffff	e988f7ffff90	make the key-count continuation unconditional
 sbin/ssmessaged	0x11c80	415741	31c0c3	license quota rectification helper: return success
+sbin/sswebstreamd	0x2f363	0f84b7050000	e95d04000090	always parse the requested blMux value instead of forcing it off through the 9.3 shared-state/93600-second gate

@@ -2,6 +2,8 @@
 
 Tracking issue: https://github.com/ohyeah521/Surveillance-Station/issues/75
 
+Separate follow-up: long-running testing of commit `1b825f6` later produced black live preview and black recording playback while the UI still reported recording active. That common Web reader/mux path is analyzed independently in `REGRESSION-BLACK-SCREEN.md`; stored MP4 validity remains unverified and this does not replace the MP4-rotation acceptance test below.
+
 ## Observed behavior
 
 - Cam 50 `sscamerad` started at `08:47:44` after Surveillance Station restarted.
@@ -49,7 +51,7 @@ The candidate deliberately leaves `StmMuxerExec::ChkExceedTimeClosing` unchanged
 After installing the candidate and restarting Surveillance Station:
 
 1. Record the exact service and Cam 50 `sscamerad` start times.
-2. Save the baseline hashes for all nine installed payload files.
+2. Save the baseline hashes for all ten installed standard x86_64 payload files.
 3. Keep the same camera, codec, recording profile, and segment settings used in the reproduction.
 4. Run continuously for at least 65 minutes.
 5. Confirm a new MP4 is created at the normal segment boundary and creation continues beyond 3000 seconds.

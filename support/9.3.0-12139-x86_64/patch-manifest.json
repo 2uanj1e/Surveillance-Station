@@ -166,6 +166,20 @@
         }
       ],
       "patched_sha256": "a0c34be56bf864a79bdbd413d20790ff905d9f588307060e8959a67331fd72c2"
+    },
+    {
+      "path": "sbin/sswebstreamd",
+      "baseline_sha256": "fc2f6363c6399e29e09818f6d01fb7b27bc9f4463a5097eef642c35d31a3ba3a",
+      "patches": [
+        {
+          "offset": "0x2f363",
+          "expected": "0f84b7050000",
+          "replacement": "e95d04000090",
+          "note": "always parse the requested blMux value instead of forcing it off through the 9.3 shared-state/93600-second gate"
+        }
+      ],
+      "note": "runtime candidate for long-running preview and playback black screens while the UI still reports recording active",
+      "patched_sha256": "73cbaa2b03028e3153c5fb9e05b57fd85f38fbafcfb36da562ef9d750549a7b0"
     }
   ]
 }

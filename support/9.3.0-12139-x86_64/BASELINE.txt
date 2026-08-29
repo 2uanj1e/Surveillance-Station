@@ -1,3 +1,4 @@
 baseline_commit=b168413c9793f97883739d1c4031f596b0ccac18
+black_screen_runtime_input_commit=1b825f65842619cebff9ea9c85749fef29a70dcc
 baseline_path=official/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139
 output_path=patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139

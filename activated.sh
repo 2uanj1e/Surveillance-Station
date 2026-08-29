@@ -100,6 +100,19 @@ install() {
     ISDL=true
   fi
 
+  # The 12139 standard x86_64 payload has a required version-specific file.
+  # Fail before stopping the package if an old/incomplete local payload or a
+  # tolerated HTTP 404 left that file unavailable.
+  if [ "${#REQUIRED_PATCH_FILES[@]}" -gt 0 ]; then
+    for F in "${REQUIRED_PATCH_FILES[@]}"; do
+      if [ ! -s "${WORK_PATH}/patch/${VERSION}/${SS_NAME}/${F}" ]; then
+        echo "Error: required 12139 x86_64 patch file missing or empty: ${F}"
+        [ "${ISDL}" = true ] && rm -rf "${WORK_PATH:?}/patch/${VERSION}/${SS_NAME}"
+        exit 1
+      fi
+    done
+  fi
+
   SUCCESS=$(/usr/syno/bin/synopkg stop SurveillanceStation | grep -o '"success":[^,}]*' | cut -d':' -f2 | xargs)
   [ "${SUCCESS}" = "true" ] && echo "Info: Surveillance Station stopped successfully." || echo "Error: Surveillance Station stop failed."
 
@@ -192,6 +205,18 @@ PATCH_FILES=(
   "sbin/ssroutined"
   "sbin/ssmessaged"
 )
+
+PATCH_FILES_9_3_0_12139_X86_64_STANDARD=(
+  "sbin/sswebstreamd"
+)
+REQUIRED_PATCH_FILES=()
+
+case "${VERSION}:${ARCH}:${SUFFIX}" in
+  "9.3.0-12139:x86_64:")
+    PATCH_FILES+=("${PATCH_FILES_9_3_0_12139_X86_64_STANDARD[@]}")
+    REQUIRED_PATCH_FILES=("${PATCH_FILES[@]}")
+    ;;
+esac
 
 echo "Info: Found ${SS_NAME}"
 

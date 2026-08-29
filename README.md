@@ -36,6 +36,7 @@ If this code helps and you wish to support me:
 - Payload: `patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139`
 - Reproducible byte-patch manifest: `support/9.3.0-12139-x86_64/patch-manifest.json`
 - 3000-second recording regression analysis: `support/9.3.0-12139-x86_64/REGRESSION-3000S.md`
+- Long-running preview/playback black-screen analysis: `support/9.3.0-12139-x86_64/REGRESSION-BLACK-SCREEN.md`
 - Full-package 12,489-file / 207-ELF audit: `support/9.3.0-12139-x86_64/AUDIT-ALL-ELF.md`
 - Static verification:
 
@@ -45,9 +46,9 @@ python3 tools/build_binary_patch.py \
   --verify-only
 ```
 
-The existing `activated.sh` version/architecture resolver detects this directory without a script change.
-Before this branch is pushed or merged, use the offline workflow below; an online run still reads the configured remote `REPO`/`BRANCH`.
-The follow-up `sscamerad` payload is a runtime candidate and needs a continuous recording/file-rotation test beyond 3000 seconds before release closure.
+The resolver detects this directory and appends `sbin/sswebstreamd` only for the standard 9.3.0-12139 x86_64 package; other versions and DVA/ARM variants retain the global file list.
+Use the checkout directly for an offline test. An online test still reads the configured `REPO`/`BRANCH`, so point those variables at the exact candidate branch rather than assuming the upstream default contains it.
+The `sscamerad` payload still needs a continuous recording/file-rotation test beyond 3000 seconds. The version-specific `sswebstreamd` payload also needs new live-preview and playback sessions to remain visible for 27–30 hours; UI recording status alone does not establish that stored MP4 video is valid.
 
 ---
 ### 破解授权 Crack License

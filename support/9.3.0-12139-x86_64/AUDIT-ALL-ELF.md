@@ -2,12 +2,13 @@
 
 ## 状态与结论
 
-- 审计分支：`codex/audit-12139-hidden-checks`
+- 初始审计分支：`codex/audit-12139-hidden-checks`
+- 黑屏跟进分支：`codex/fix-12139-preview-playback-black-screen`
 - 审计基线：上游合并提交 `29490de0b383d91936c712d58cc15e7e510a7529`
-- 当前工作仅保存在本地；没有 push，也没有新建或更新远端 PR/Issue。
+- 黑屏跟进修改使用独立分支发布；按用户指示只 push 分支，不创建 PR。
 - **确定需要修正的一项**：撤销 `sbin/sscmshostd` 的两个入口短路，使其恢复为 12139 官方字节。
 - **继续保留的实验项**：`sbin/sscamerad` 的两个 9.3 异常状态覆盖点。
-- **新增观察项**：`sbin/sswebstreamd` 的 93,600 秒 `blMux` 门；它可能影响浏览器 MixStreamer，但不在本地 MP4 录像路径，本轮不加入 payload。
+- **与运行证据高度匹配的候选项**：部署 `1b825f6` 后出现“预览和回放均黑屏、UI 仍显示录制中”。`sbin/sswebstreamd` 的 93,600 秒 `blMux` 门位于 reader selection 的公共上游，`stmSrc=0/1` 随后分别选择 `LiveStreamReader` / `RecStreamReader`；黑屏候选已加入 payload，但 stored MP4 是否有效仍需实机验证。
 - 其余 207 个 ELF 的分层扫描和核心文件语义复核没有发现另一处应立即加入的高置信补点。
 
 ## 输入与覆盖范围
@@ -88,7 +89,7 @@ changed_bytes=0
 
 没有发现直接的 3,000 秒常量。当前时间关系仍是运行配置中的约 1,800 秒分段点，加上旧有 1,200 秒等待 I-frame/header-reservation 的保护期。静态分析不能代替超过 3,000 秒的录像、分段和回放测试。
 
-## 3. 新发现但本轮只观察：`sswebstreamd`
+## 3. 与运行证据高度匹配并加入候选：`sswebstreamd`
 
 9.2.3 的 `MixStreamer` 构造函数直接读取请求参数 `blMux`。9.3 新增了一个共享状态/时间门：
 
@@ -104,7 +105,7 @@ cmp rdx, 0x16DA0            # 93,600 seconds
 mov byte [this+0x4F0], 0    # blMux=false
 ```
 
-后续两个 mux 对象初始化会被短路。潜在表现是请求 `blMux=true` 的浏览器 MixStreamer 黑屏或无输出；它不控制 RTSP 入站或本地 MP4 muxer。
+后续两个 mux 对象初始化会被短路。`stmSrc=0` 会创建 `LiveStreamReader`，`stmSrc=1` 会创建 `RecStreamReader`，两者共用这个 `MixStreamer` 字段。因此该门能够解释预览和录像回放同时黑屏；UI 显示录制中仍不能证明本地 MP4 持续创建或含有可解码画面。
 
 已验证的独立实验候选为：
 
@@ -112,9 +113,9 @@ mov byte [this+0x4F0], 0    # blMux=false
 0x2F363: 0F 84 B7 05 00 00 -> E9 5D 04 00 00 90
 ```
 
-该候选本轮**没有写入 payload**。只有在复现“浏览器 Live View 黑屏、RTSP 和本地录像仍正常”时，才单独做 A/B 测试，避免把 WebSocket 与 MP4 两条路径混在同一变量中。
+该候选现已写入本地 payload，且只通过 `activated.sh` 的精确 selector 部署到 `9.3.0-12139:x86_64:<standard>`。它恢复 9.2.3 的“尊重请求中的 `blMux` 值”行为，不会无条件把该字段设置为真。
 
-## 4. 当前 12 个 selected 文件
+## 4. 当前重点运行时文件
 
 | 文件 | 结论 |
 |---|---|
@@ -127,6 +128,7 @@ mov byte [this+0x4F0], 0    # blMux=false
 | `sbin/ssexechelperd` | 旧 MonoTime 分支在 9.3 已删除；保持官方。 |
 | `sbin/ssroutined` | 两个授权 reconciliation 点准确映射；另外两个旧时间门已删除。 |
 | `sbin/ssmessaged` | 入口点覆盖 9.3 合并后的 scheduler/helper 路径；保持当前修改。 |
+| `sbin/sswebstreamd` | 新增公共 `blMux` 门与长时间后的预览/回放共同黑屏高度匹配；已作为 12139 standard x86_64 专属候选加入，stored MP4 状态仍待验证。 |
 | `sbin/ssnotifyd` | 现有 MonoTime/CommonCfg 调用在 9.2.5 已存在，属于通知配置和过期管理；不加入 payload。 |
 | `sbin/ssrtmpclientd` | 旧授权缓存门仍可映射，但只在 RTMP 路径且该文件后来被主动移出安装清单；不加入。 |
 | `webapi/Camera/...Camera.so` | 九个历史配额门均可映射，但属于导入、向导、保存、枚举和操作接口；不加入。 |
@@ -178,9 +180,15 @@ mov byte [this+0x4F0], 0    # blMux=false
 3. 三份 SlaveDataCache 正常刷新，无新增 SyncToFile 错误；
 4. CMS 页面和录影服务器状态不回退。
 
-### `sswebstreamd` 观察项
+### `sswebstreamd` 黑屏修正
 
-只有出现浏览器 Live View 黑屏时才启用独立实验，并同时确认 RTSP、DS cam、本地录像和 WebSocket/MixStreamer 哪一条路径实际失败。
+1. 安装后确认 `sswebstreamd` SHA-256 为 `73cbaa2b...49a7b0`；
+2. 新开预览会话应立即恢复；
+3. 修正前黑屏期间的旧录像也应恢复回放；
+4. 独立用 `ffprobe` 验证旧录像本身包含可解码视频；
+5. 保持 NAS/SS 运行至少 27 小时，建议 30 小时；
+6. 超过 93,600 秒后新开预览和回放会话，仍应正常显示；
+7. 同时确认录像分段和文件增长没有退化。
 
 ## 工件
 
@@ -189,5 +197,6 @@ mov byte [this+0x4F0], 0    # blMux=false
 - 机器清单：`patch-manifest.json`
 - 字节差异：`BINARY_DIFF.tsv`
 - 验证记录：`VERIFICATION.md`
+- 黑屏回归记录：`REGRESSION-BLACK-SCREEN.md`
 - 仓库级回滚：`rollback.sh`
 - NAS 包文件回滚：`./activated.sh -r`

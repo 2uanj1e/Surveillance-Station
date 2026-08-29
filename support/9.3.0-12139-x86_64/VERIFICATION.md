@@ -1,11 +1,13 @@
 # Verification record — 9.3.0-12139 x86_64
 
-- Date: 2026-08-25 (Asia/Shanghai)
-- Local branch: `codex/audit-12139-hidden-checks`
+- Date: 2026-08-29 (Asia/Shanghai)
+- Local branch: `codex/fix-12139-preview-playback-black-screen`
 - Upstream merged input: `29490de0b383d91936c712d58cc15e7e510a7529`
+- Runtime-tested input: `1b825f65842619cebff9ea9c85749fef29a70dcc`
 - Official input: `official/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139`
 - Corrected output: `patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139`
 - Full audit: `support/9.3.0-12139-x86_64/AUDIT-ALL-ELF.md`
+- Black-screen analysis: `support/9.3.0-12139-x86_64/REGRESSION-BLACK-SCREEN.md`
 
 ## 1. Baseline and corrected `sscmshostd` behavior
 
@@ -68,7 +70,45 @@ The corrected output restores the official function prologues and reaches the ex
 423553: e8 ...      call 0x414a00
 ```
 
-## 2. Corrected payload verification
+## 2. Baseline and modified `sswebstreamd` behavior
+
+Command:
+
+```bash
+python3 - <<'PY'
+from pathlib import Path
+import hashlib
+base = Path('official/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139/sbin/sswebstreamd').read_bytes()
+mod = Path('patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139/sbin/sswebstreamd').read_bytes()
+off = 0x2F363
+print('BASELINE_SHA256=' + hashlib.sha256(base).hexdigest())
+print('MODIFIED_SHA256=' + hashlib.sha256(mod).hexdigest())
+print(f'SIZE_BEFORE={len(base)} SIZE_AFTER={len(mod)}')
+print(f'{off:#x}: {base[off:off+6].hex()} -> {mod[off:off+6].hex()}')
+print('DIFF_BYTES=' + str(sum(a != b for a, b in zip(base, mod))))
+rel = int.from_bytes(mod[off+1:off+5], 'little', signed=True)
+print('JUMP_TARGET=' + hex(off + 5 + rel))
+print('TIME_COMPARE=' + mod[0x2F935:0x2F93C].hex())
+PY
+printf 'EXIT_STATUS=%d\n' "$?"
+```
+
+Literal output:
+
+```text
+BASELINE_SHA256=fc2f6363c6399e29e09818f6d01fb7b27bc9f4463a5097eef642c35d31a3ba3a
+MODIFIED_SHA256=73cbaa2b03028e3153c5fb9e05b57fd85f38fbafcfb36da562ef9d750549a7b0
+SIZE_BEFORE=470347 SIZE_AFTER=470347
+0x2f363: 0f84b7050000 -> e95d04000090
+DIFF_BYTES=5
+JUMP_TARGET=0x2f7c5
+TIME_COMPARE=4881faa06d0100
+EXIT_STATUS=0
+```
+
+The official branch can force `[MixStreamer+0x4F0]=0` when the shared state is non-zero or its age exceeds 93,600 seconds. The modified branch jumps to the existing request parser at `0x2F7C5`; it does not force `blMux=true`. The original comparison bytes remain for exact auditing, but the new jump bypasses the age branch's prior entry path.
+
+## 3. Corrected payload verification
 
 Command:
 
@@ -91,18 +131,39 @@ OK sbin/ssdaemonmonitord: size=95643 changed_bytes=1 sha256=04748b34b631476715f4
 OK sbin/ssexechelperd: size=132563 changed_bytes=0 sha256=5909312180fce8ee604f1135acd3e447f260a6e7f572340a7a217730b5cd2ab4
 OK sbin/ssroutined: size=215643 changed_bytes=11 sha256=8578d6c559977d9a1205b649a94128dd2ff3b3a5d38c36e7097b649b1657caf3
 OK sbin/ssmessaged: size=309659 changed_bytes=3 sha256=a0c34be56bf864a79bdbd413d20790ff905d9f588307060e8959a67331fd72c2
+OK sbin/sswebstreamd: size=470347 changed_bytes=5 sha256=73cbaa2b03028e3153c5fb9e05b57fd85f38fbafcfb36da562ef9d750549a7b0
 OK SHA256SUMS: patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139/SHA256SUMS
-OK activated.sh resolver payload: 9.3.0-12139 x86_64 (9 files)
+OK activated.sh version-specific resolver payload: 9.3.0-12139 x86_64 standard (10 files)
+OK activated.sh selector fixtures: standard=10, DVA/other versions/ARM=9; guarded required-file preflight precedes stop
 OK support artifacts: BASELINE_SHA256SUMS MODIFIED_SHA256SUMS BINARY_DIFF.tsv
 OK sscmshostd guard: official SyncToFile implementation preserved
 OK sscamerad regression guard: normal-path target=0xb58f0, real IsAVC1 preserved, 1200-second timeout intact
+OK sswebstreamd black-screen guard: blMux parser target=0x2f7c5, original 93600-second comparison bytes preserved but bypassed
+OK sswebstreamd backup cycle: first backup preserved across repeat install and restored on uninstall
+== actual selector fixtures ==
+OK 9.3.0-12139:x86_64: files=10 last=sbin/sswebstreamd
+OK 9.3.0-12139:x86_64:_DVA3219 files=9 last=sbin/ssmessaged
+OK 9.3.0-12139:x86_64:_DVA3221 files=9 last=sbin/ssmessaged
+OK 9.3.0-12139:x86_64:_openvino files=9 last=sbin/ssmessaged
+OK 9.2.5-11979:x86_64: files=9 last=sbin/ssmessaged
+OK 9.3.0-12139:armv8: files=9 last=sbin/ssmessaged
+
+== empty required list with nounset ==
+NOUNSET_EMPTY_EXIT_STATUS=0
+
+== missing required file preflight ==
+Error: required 12139 x86_64 patch file missing or empty: sbin/sswebstreamd
+MISSING_EXIT_STATUS=1
+
+== complete required file preflight ==
+COMPLETE_EXIT_STATUS=0
 OK support verification complete
 EXIT_STATUS=0
 ```
 
-The verifier also checks exact manifest-only byte differences, unchanged file sizes, x86-64 ELF headers, `activated.sh`/manifest file-list equality, all three support listings, the `sscamerad` jump target, the AVC1 path, and the unchanged 1,200-second timeout.
+The verifier also checks exact manifest-only byte differences, unchanged file sizes, x86-64 ELF headers, the global/version-specific installer lists, required-file preflight order, six selector fixtures, all three support listings, both `sscamerad` guards, the `sswebstreamd` jump target, and a repeated-install/uninstall backup simulation.
 
-## 3. Literal modified bytes
+## 4. Literal modified bytes
 
 Command:
 
@@ -141,23 +202,24 @@ OK sbin/ssdaemonmonitord@0x7816=00
 OK sbin/ssroutined@0x18af2=909090909090
 OK sbin/ssroutined@0x1936b=e988f7ffff90
 OK sbin/ssmessaged@0x11c80=31c0c3
+OK sbin/sswebstreamd@0x2f363=e95d04000090
 EXIT_STATUS=0
 ```
 
 There are no modified bytes in `sscmshostd` after the correction.
 
-## 4. Rollback and reapply
+## 5. Rollback and reapply
 
-Fixture: `/tmp/ss12139-audit.0vO5Xu`
+Fixture: `/tmp/ss12139-black-screen.zcWymR`
 
 Commands:
 
 ```bash
-support/9.3.0-12139-x86_64/rollback.sh /tmp/ss12139-audit.0vO5Xu
-support/9.3.0-12139-x86_64/reapply.sh /tmp/ss12139-audit.0vO5Xu
+support/9.3.0-12139-x86_64/rollback.sh /tmp/ss12139-black-screen.zcWymR
+support/9.3.0-12139-x86_64/reapply.sh /tmp/ss12139-black-screen.zcWymR
 diff -qr \
   patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139 \
-  /tmp/ss12139-audit.0vO5Xu/patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139
+  /tmp/ss12139-black-screen.zcWymR/patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139
 ```
 
 Literal output:
@@ -165,10 +227,10 @@ Literal output:
 ```text
 OK rollback: patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139 -> .rollback/9.3.0-12139-x86_64
 OK reapply: .rollback/9.3.0-12139-x86_64 -> patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139
-OK corrected rollback/reapply byte-identical
+OK ten-file rollback/reapply byte-identical
 EXIT_STATUS=0
 ```
 
 ## Runtime boundary
 
-This record is deterministic static verification. It does not claim a completed DSM deployment. Live closure still requires package start success, installed hashes, CMS cache refresh beyond 3,600 seconds, camera availability, recording beyond 3,000 seconds, at least two MP4 rotations, playback on both sides of the old boundary, and no recurrence of the logged I-frame/header-reservation error. On a NAS, `./activated.sh -r` remains the package-file rollback path.
+This record is deterministic static verification. It does not claim a completed DSM deployment. Immediate live diagnosis should replay the same pre-patch black recording and independently inspect it with `ffprobe`. Long-run closure additionally requires new preview and playback sessions to remain visible for 27–30 hours, recording beyond 3,000 seconds with at least two MP4 rotations, and no new mux/resource regression. On a NAS, rollback must use this same ten-file `./activated.sh -r`; an older nine-file script will not restore `sswebstreamd_backup`.
