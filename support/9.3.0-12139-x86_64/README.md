@@ -42,12 +42,13 @@ The compatibility work is statically verified. A real DSM run is still required 
 - Seven files contain fixed-width changes: `libssutils.so`, `sscamerad`, `sscored`, `ssdaemonmonitord`, `ssroutined`, `ssmessaged`, and the version-specific `sswebstreamd`.
 - The earlier `sscmshostd` entry-point changes were removed after the full-package audit showed that 9.3 had already deleted the old MonoTime preconditions, leaving only the legitimate `SlaveDataCache::SyncToFile` work. The payload now keeps this file byte-identical to the official 12139 binary.
 - Follow-up testing reproduced a recording failure at approximately 3000 seconds while RTSP and real IDR frames continued. The timing matches an approximately 1800-second segment boundary plus the 1200-second `StmMuxerExec::ChkExceedTimeClosing` grace period.
-- The `sscamerad` candidate keeps the 1200-second safety timeout intact. It instead jumps over the 9.3 opaque shared-state/time anomaly handler at file offset `0xB58A9`, and at `0xCFF2D` preserves the actual `MediaBlock::IsAVC1()` result rather than OR-ing in the override. The exact domain meaning of the stripped shared object is not claimed.
+- The `sscamerad` candidate keeps the 1200-second safety timeout intact and retains only the normal-path jump at file offset `0xB58A9`. The delayed, fisheye-only failure and empty `avcC` sample make the earlier `0xCFF2D` removal the narrowest remaining A/B variable, so the official `SetAVC1(IsAVC1() | shared_override)` bytes are restored for diagnostic testing. The runtime condition values have not yet been traced.
 - Long-running testing of commit `1b825f6` produced black live preview and black recording playback while the UI still reported recording active. The common upstream `sswebstreamd` `MixStreamer` gate forced `blMux=false` before selecting `LiveStreamReader` or `RecStreamReader`; the new candidate jumps to the existing normal request parser at file offset `0x2F363`. Stored MP4 validity remains an explicit runtime check.
 - `libssffmpegutils.so` and `ssexechelperd` remain unchanged because their direct 9.2.5 gate successors already follow the normal path.
 - `BINARY_DIFF.tsv` is the human-readable offset table; `patch-manifest.json` is the machine-verifiable source of truth.
 - See `REGRESSION-3000S.md` for evidence, decision boundaries, and the live acceptance test.
 - See `REGRESSION-BLACK-SCREEN.md` for the shared preview/playback gate, exact candidate, 27–30 hour acceptance test, and rollback boundary.
+- See `REGRESSION-FISHEYE-BLACK-SCREEN.md` for the playable fisheye recording evidence, malformed `avcC` diagnosis, the `0xCFF2D` correction, and the four-camera acceptance gate.
 - See `AUDIT-ALL-ELF.md` for the 12,489-file/207-ELF audit, historical branch mappings, and the reasons other candidates were not added.
 
 ## Rollback

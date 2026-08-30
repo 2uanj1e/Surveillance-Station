@@ -8,7 +8,7 @@ After deploying commit `1b825f65842619cebff9ea9c85749fef29a70dcc` and running fo
 - recording playback also became black;
 - the recording timeline/status continued to report that recording was active.
 
-Preview and playback share the `sswebstreamd` `MixStreamer` output path, so this is highly consistent with a Web mux fault. The UI status alone does not prove that new MP4 files continued to grow or contained decodable video; stored-file validity remains part of the acceptance test.
+Preview and playback share the `sswebstreamd` `MixStreamer` output path, so this is highly consistent with a Web mux fault. This original `1b825f6` event did not include an independently preserved MP4. A later, separate `9cb56e2` fisheye-only event did provide a file that decoded 499/499 frames; see `REGRESSION-FISHEYE-BLACK-SCREEN.md` for its empty `avcC` finding and the diagnostic `sscamerad@0xCFF2D` A/B candidate.
 
 ## 9.3 shared preview/playback gate
 

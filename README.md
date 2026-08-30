@@ -37,6 +37,7 @@ If this code helps and you wish to support me:
 - Reproducible byte-patch manifest: `support/9.3.0-12139-x86_64/patch-manifest.json`
 - 3000-second recording regression analysis: `support/9.3.0-12139-x86_64/REGRESSION-3000S.md`
 - Long-running preview/playback black-screen analysis: `support/9.3.0-12139-x86_64/REGRESSION-BLACK-SCREEN.md`
+- Delayed fisheye preview/playback analysis: `support/9.3.0-12139-x86_64/REGRESSION-FISHEYE-BLACK-SCREEN.md`
 - Full-package 12,489-file / 207-ELF audit: `support/9.3.0-12139-x86_64/AUDIT-ALL-ELF.md`
 - Static verification:
 
@@ -48,7 +49,7 @@ python3 tools/build_binary_patch.py \
 
 The resolver detects this directory and appends `sbin/sswebstreamd` only for the standard 9.3.0-12139 x86_64 package; other versions and DVA/ARM variants retain the global file list.
 Use the checkout directly for an offline test. An online test still reads the configured `REPO`/`BRANCH`, so point those variables at the exact candidate branch rather than assuming the upstream default contains it.
-The `sscamerad` payload still needs a continuous recording/file-rotation test beyond 3000 seconds. The version-specific `sswebstreamd` payload also needs new live-preview and playback sessions to remain visible for 27–30 hours; UI recording status alone does not establish that stored MP4 video is valid.
+The `sscamerad` payload still needs a continuous recording/file-rotation test beyond 3000 seconds. The version-specific `sswebstreamd` payload also needs new live-preview and playback sessions to remain visible for 27–30 hours. One failure-period fisheye MP4 is independently verified as decodable; restoring the official AVC1 merge is a diagnostic candidate and still requires a next-day four-camera live A/B test.
 
 ---
 ### 破解授权 Crack License

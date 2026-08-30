@@ -4,11 +4,12 @@
 
 - 初始审计分支：`codex/audit-12139-hidden-checks`
 - 黑屏跟进分支：`codex/fix-12139-preview-playback-black-screen`
+- 鱼眼跟进分支：`codex/fix-12139-fisheye-avc1-init`
 - 审计基线：上游合并提交 `29490de0b383d91936c712d58cc15e7e510a7529`
 - 黑屏跟进修改使用独立分支发布；按用户指示只 push 分支，不创建 PR。
 - **确定需要修正的一项**：撤销 `sbin/sscmshostd` 的两个入口短路，使其恢复为 12139 官方字节。
-- **继续保留的实验项**：`sbin/sscamerad` 的两个 9.3 异常状态覆盖点。
-- **与运行证据高度匹配的候选项**：部署 `1b825f6` 后出现“预览和回放均黑屏、UI 仍显示录制中”。`sbin/sswebstreamd` 的 93,600 秒 `blMux` 门位于 reader selection 的公共上游，`stmSrc=0/1` 随后分别选择 `LiveStreamReader` / `RecStreamReader`；黑屏候选已加入 payload，但 stored MP4 是否有效仍需实机验证。
+- **继续保留的实验项**：`sbin/sscamerad@0xB58A9` 的 9.3 异常状态清理点；`0xCFF2D` 已恢复官方字节，作为次日鱼眼黑屏的最小诊断性 A/B 变量。
+- **与运行证据高度匹配的候选项**：部署 `1b825f6` 后出现“预览和回放均黑屏、UI 仍显示录制中”。`sbin/sswebstreamd` 的 93,600 秒 `blMux` 门位于 reader selection 的公共上游，`stmSrc=0/1` 随后分别选择 `LiveStreamReader` / `RecStreamReader`；黑屏候选已加入 payload。后续故障期鱼眼 MP4 已确认正文可完整解码，但其 `avcC` 仅为无 SPS/PPS 的 7 字节占位值。
 - 其余 207 个 ELF 的分层扫描和核心文件语义复核没有发现另一处应立即加入的高置信补点。
 
 ## 输入与覆盖范围
@@ -71,12 +72,19 @@ changed_bytes=0
 
 ## 2. 保留但仍待实机验证：`sscamerad`
 
-当前两个修改保持不变：
+当前只保留一个修改：
 
 | 文件偏移 | 官方字节 | 本地候选 | 效果 |
 |---:|---|---|---|
 | `0xB58A9` | `75 1D` | `EB 45` | 直接到正常合流点 `0xB58F0`，不执行会设置 `MediaBlock::SetFlags(4)` 并清除 extra data 的异常分支。 |
-| `0xCFF2D` | `0A 44 24 23` | `90 90 90 90` | 不把不透明覆盖值 OR 入真实 `MediaBlock::IsAVC1()` 结果。 |
+
+`0xCFF2D` 已恢复官方 `0A 44 24 23`。12139 在这里执行
+`SetAVC1(IsAVC1() | shared_override)` 后立即进入 `MP4Stream::InputData`。
+运行测试表明，删除这个 OR 后两台普通摄像头仍正常，而两台鱼眼在启动时正常、
+运行到次日后预览和回放黑屏；故障期录像正文可以完整解码，但 `avcC` 仍是没有
+SPS/PPS 的 7 字节占位值。只有在 `IsAVC1()==false && shared_override==true` 时，该 OR
+才会改变结果；当前没有运行时 trace 证明两个条件同时成立。因此这里恢复官方字节是
+与症状吻合的最小 A/B 候选，而不是已经闭环的因果结论。
 
 第一点也可写成 `0xB58A9 NOP2 + 0xB58C6 EB28`。两种形式对可见状态等价：唯一写副作用 `lock cmpxchg [r14+8],rsi` 位于 `0xB589E`，在分支之前；被单跳省略的部分只有读取、时间差绝对值和 `cmp 93600`。`0xB58F0` 会立即覆盖 flags，后续调用也会覆盖相关临时寄存器。现有 `EB45` 少改两个字节，因此保留。
 
@@ -122,13 +130,13 @@ mov byte [this+0x4F0], 0    # blMux=false
 | `lib/libssutils.so` | 五个 SSKey 核心点和三个 endpoint 点均准确映射；旧 `ShmStreamFifo::GetValidFrame` 时间门在 9.3 已删除。 |
 | `lib/libssffmpegutils.so` | 旧 CommonCfg 门在 9.3 已删除；保持官方。 |
 | `sbin/sscmshostd` | 旧前置期限门已删除，入口短路属于残留副作用；本地已恢复官方。 |
-| `sbin/sscamerad` | 两个异常状态覆盖点保留；1,200 秒保护不改；需实机验证。 |
+| `sbin/sscamerad` | 只保留 `0xB58A9`；`0xCFF2D` 官方 AVC1 合流已恢复用于 A/B；1,200 秒保护不改；需次日四摄像头实机验证。 |
 | `sbin/sscored` | 旧两点准确映射；保持当前修改。 |
 | `sbin/ssdaemonmonitord` | 旧 flag 点准确映射；保持当前修改。 |
 | `sbin/ssexechelperd` | 旧 MonoTime 分支在 9.3 已删除；保持官方。 |
 | `sbin/ssroutined` | 两个授权 reconciliation 点准确映射；另外两个旧时间门已删除。 |
 | `sbin/ssmessaged` | 入口点覆盖 9.3 合并后的 scheduler/helper 路径；保持当前修改。 |
-| `sbin/sswebstreamd` | 新增公共 `blMux` 门与长时间后的预览/回放共同黑屏高度匹配；已作为 12139 standard x86_64 专属候选加入，stored MP4 状态仍待验证。 |
+| `sbin/sswebstreamd` | 新增公共 `blMux` 门与长时间后的预览/回放共同黑屏高度匹配；已作为 12139 standard x86_64 专属候选加入。故障期鱼眼 MP4 正文已验证可解码，实际流式 init 仍需实机抓取。 |
 | `sbin/ssnotifyd` | 现有 MonoTime/CommonCfg 调用在 9.2.5 已存在，属于通知配置和过期管理；不加入 payload。 |
 | `sbin/ssrtmpclientd` | 旧授权缓存门仍可映射，但只在 RTMP 路径且该文件后来被主动移出安装清单；不加入。 |
 | `webapi/Camera/...Camera.so` | 九个历史配额门均可映射，但属于导入、向导、保存、枚举和操作接口；不加入。 |

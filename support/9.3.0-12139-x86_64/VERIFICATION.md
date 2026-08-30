@@ -1,13 +1,15 @@
 # Verification record — 9.3.0-12139 x86_64
 
-- Date: 2026-08-29 (Asia/Shanghai)
-- Local branch: `codex/fix-12139-preview-playback-black-screen`
+- Date: 2026-08-30 (Asia/Shanghai)
+- Local branch: `codex/fix-12139-fisheye-avc1-init`
 - Upstream merged input: `29490de0b383d91936c712d58cc15e7e510a7529`
 - Runtime-tested input: `1b825f65842619cebff9ea9c85749fef29a70dcc`
+- Fisheye runtime-tested input: `9cb56e2e364a4000731a9f5e7e40c89aafd1557a`
 - Official input: `official/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139`
 - Corrected output: `patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139`
 - Full audit: `support/9.3.0-12139-x86_64/AUDIT-ALL-ELF.md`
 - Black-screen analysis: `support/9.3.0-12139-x86_64/REGRESSION-BLACK-SCREEN.md`
+- Fisheye analysis: `support/9.3.0-12139-x86_64/REGRESSION-FISHEYE-BLACK-SCREEN.md`
 
 ## 1. Baseline and corrected `sscmshostd` behavior
 
@@ -31,6 +33,7 @@ for off, size in [(0x225E0, 3), (0x23540, 3)]:
     print(f'{off:#x}: {before[off:off+size].hex()} -> {after[off:off+size].hex()}')
 print('DIFF_BYTES=' + str(sum(a != b for a, b in zip(before, after))))
 PY
+printf 'EXIT_STATUS=%d\n' "$?"
 ```
 
 Literal output:
@@ -108,7 +111,101 @@ EXIT_STATUS=0
 
 The official branch can force `[MixStreamer+0x4F0]=0` when the shared state is non-zero or its age exceeds 93,600 seconds. The modified branch jumps to the existing request parser at `0x2F7C5`; it does not force `blMux=true`. The original comparison bytes remain for exact auditing, but the new jump bypasses the age branch's prior entry path.
 
-## 3. Corrected payload verification
+## 3. Baseline and modified `sscamerad` behavior
+
+Command:
+
+```bash
+python3 - <<'PY'
+from pathlib import Path
+import hashlib
+base = Path('official/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139/sbin/sscamerad').read_bytes()
+mod = Path('patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139/sbin/sscamerad').read_bytes()
+print('BASELINE_SHA256=' + hashlib.sha256(base).hexdigest())
+print('MODIFIED_SHA256=' + hashlib.sha256(mod).hexdigest())
+print(f'SIZE_BEFORE={len(base)} SIZE_AFTER={len(mod)}')
+for off, size in [(0xB58A9, 2), (0xCFF2D, 4), (0xD6882, 6), (0xD688F, 2)]:
+    print(f'{off:#x}: {base[off:off+size].hex()} -> {mod[off:off+size].hex()}')
+diff = [i for i, (a, b) in enumerate(zip(base, mod)) if a != b]
+print('DIFF_BYTES=' + str(len(diff)))
+print('DIFF_POSITIONS=' + ','.join(hex(i) for i in diff))
+PY
+printf 'EXIT_STATUS=%d\n' "$?"
+```
+
+Literal output:
+
+```text
+BASELINE_SHA256=073cf6f19e977202aadf333767c03e527d9ccd162f5aa7a8899925fe0149d588
+MODIFIED_SHA256=055e2796f1958b6729ed61c29a547dfd599d35e508b7e6c2c86bd0cee740e7bf
+SIZE_BEFORE=1209267 SIZE_AFTER=1209267
+0xb58a9: 751d -> eb45
+0xcff2d: 0a442423 -> 0a442423
+0xd6882: 81feaf040000 -> 81feaf040000
+0xd688f: 7e3f -> 7e3f
+DIFF_BYTES=2
+DIFF_POSITIONS=0xb58a9,0xb58aa
+EXIT_STATUS=0
+```
+
+`0xCFF2D` now disassembles as `or al, byte ptr [rsp+0x23]`, followed by
+`MediaBlock::SetAVC1(bool)` and `MP4Stream::InputData`. The only remaining differences
+from the official `sscamerad` are the two bytes implementing the `0xB58A9 -> 0xB58F0`
+normal-path jump.
+
+## 4. Fisheye runtime sample
+
+Input fixture (not stored in the repository):
+
+```text
+/Users/zac/Downloads/Living room-20260830-102738.mp4
+```
+
+Commands:
+
+```bash
+FILE='/Users/zac/Downloads/Living room-20260830-102738.mp4'
+printf 'SHA256='
+shasum -a 256 "$FILE" | awk '{print $1}'
+ffprobe -v error -count_frames -select_streams v:0 \
+  -show_entries stream=codec_name,profile,codec_tag_string,width,height,avg_frame_rate,bit_rate,nb_frames,nb_read_frames,extradata_size \
+  -of default=nw=1 "$FILE"
+python3 - "$FILE" <<'PY'
+from pathlib import Path
+import struct
+import sys
+data = Path(sys.argv[1]).read_bytes()
+offset = data.find(b'avcC')
+size = struct.unpack('>I', data[offset-4:offset])[0]
+print('AVCC=' + data[offset+4:offset-4+size].hex())
+PY
+ffmpeg -hide_banner -v error -err_detect explode -i "$FILE" -map 0:v:0 -f null -
+printf 'FFMPEG_EXIT_STATUS=%d\n' "$?"
+```
+
+Literal output:
+
+```text
+SHA256=0d77ef637ad2e745dc3f3f477b6b73af572b58ec1793ee69961902249bc3cafe
+codec_name=h264
+profile=High
+codec_tag_string=avc1
+width=4000
+height=3000
+avg_frame_rate=499499/25050
+bit_rate=14019661
+nb_frames=499
+nb_read_frames=499
+extradata_size=7
+AVCC=014d401effe000
+FFMPEG_EXIT_STATUS=0
+```
+
+The file body is decodable, while the seven-byte `avcC` contains zero SPS/PPS and does
+not describe the actual High@5.1 stream. This supports testing the AVC1 initialization
+path but does not prove the `0xCFF2D` runtime inputs.
+
+## 5. Corrected payload verification
 
 Command:
 
@@ -125,7 +222,7 @@ Literal output:
 OK lib/libssutils.so: size=6463749 changed_bytes=63 sha256=1a1da8e6b161474e7693553f774e23df9542a98cd00929c8b789c77f6a1231e5
 OK lib/libssffmpegutils.so: size=487984 changed_bytes=0 sha256=4dab20d159402d6b66696ac16cd4748d76f66c1a30ec7d7345c2347a2761fe66
 OK sbin/sscmshostd: size=409715 changed_bytes=0 sha256=7654d6660c0d5bfd74d13e38de76cb67d1a10c4e05090164344adb68f26da0e9
-OK sbin/sscamerad: size=1209267 changed_bytes=6 sha256=616d97a0e86f120fb0b80ec176fca9384f02cb7d3d596a13e760a9b7a1009861
+OK sbin/sscamerad: size=1209267 changed_bytes=2 sha256=055e2796f1958b6729ed61c29a547dfd599d35e508b7e6c2c86bd0cee740e7bf
 OK sbin/sscored: size=46033 changed_bytes=7 sha256=b8985f191a32776be1d3443d783fe431165b654e68f00a17a3a5037623b9b316
 OK sbin/ssdaemonmonitord: size=95643 changed_bytes=1 sha256=04748b34b631476715f45c971e6ef1994cbea0dd51f4efa94122a5007863029c
 OK sbin/ssexechelperd: size=132563 changed_bytes=0 sha256=5909312180fce8ee604f1135acd3e447f260a6e7f572340a7a217730b5cd2ab4
@@ -137,7 +234,7 @@ OK activated.sh version-specific resolver payload: 9.3.0-12139 x86_64 standard (
 OK activated.sh selector fixtures: standard=10, DVA/other versions/ARM=9; guarded required-file preflight precedes stop
 OK support artifacts: BASELINE_SHA256SUMS MODIFIED_SHA256SUMS BINARY_DIFF.tsv
 OK sscmshostd guard: official SyncToFile implementation preserved
-OK sscamerad regression guard: normal-path target=0xb58f0, real IsAVC1 preserved, 1200-second timeout intact
+OK sscamerad regression guard: normal-path target=0xb58f0, official long-run AVC1 fallback restored, 1200-second timeout intact
 OK sswebstreamd black-screen guard: blMux parser target=0x2f7c5, original 93600-second comparison bytes preserved but bypassed
 OK sswebstreamd backup cycle: first backup preserved across repeat install and restored on uninstall
 == actual selector fixtures ==
@@ -163,7 +260,7 @@ EXIT_STATUS=0
 
 The verifier also checks exact manifest-only byte differences, unchanged file sizes, x86-64 ELF headers, the global/version-specific installer lists, required-file preflight order, six selector fixtures, all three support listings, both `sscamerad` guards, the `sswebstreamd` jump target, and a repeated-install/uninstall backup simulation.
 
-## 4. Literal modified bytes
+## 6. Literal modified bytes
 
 Command:
 
@@ -195,7 +292,6 @@ OK lib/libssutils.so@0x589db8=73796e6f6c6f67792e
 OK lib/libssutils.so@0x589dc2=6f6d000000000000000000000000
 OK lib/libssutils.so@0x589e08=3139322e3136382e3235302e3235300000000000000000000000000000
 OK sbin/sscamerad@0xb58a9=eb45
-OK sbin/sscamerad@0xcff2d=90909090
 OK sbin/sscored@0x4e14=e957ffffff90
 OK sbin/sscored@0x6390=31c0c3
 OK sbin/ssdaemonmonitord@0x7816=00
@@ -206,25 +302,35 @@ OK sbin/sswebstreamd@0x2f363=e95d04000090
 EXIT_STATUS=0
 ```
 
-There are no modified bytes in `sscmshostd` after the correction.
+There are no modified bytes in `sscmshostd` after the correction. `sscamerad@0xCFF2D` is also no longer listed because it now retains the official bytes `0A 44 24 23`.
 
-## 5. Rollback and reapply
+## 7. Rollback and reapply
 
-Fixture: `/tmp/ss12139-black-screen.zcWymR`
+Fixture: `/tmp/ss12139-fisheye.FI9OKr`
 
 Commands:
 
 ```bash
-support/9.3.0-12139-x86_64/rollback.sh /tmp/ss12139-black-screen.zcWymR
-support/9.3.0-12139-x86_64/reapply.sh /tmp/ss12139-black-screen.zcWymR
+set -euo pipefail
+FIXTURE=$(mktemp -d /tmp/ss12139-fisheye.XXXXXX)
+mkdir -p "$FIXTURE/patch/9.3.0-12139"
+cp -a \
+  patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139 \
+  "$FIXTURE/patch/9.3.0-12139/"
+echo "FIXTURE=$FIXTURE"
+support/9.3.0-12139-x86_64/rollback.sh "$FIXTURE"
+support/9.3.0-12139-x86_64/reapply.sh "$FIXTURE"
 diff -qr \
   patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139 \
-  /tmp/ss12139-black-screen.zcWymR/patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139
+  "$FIXTURE/patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139"
+echo 'OK ten-file rollback/reapply byte-identical'
+printf 'EXIT_STATUS=%d\n' "$?"
 ```
 
 Literal output:
 
 ```text
+FIXTURE=/tmp/ss12139-fisheye.FI9OKr
 OK rollback: patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139 -> .rollback/9.3.0-12139-x86_64
 OK reapply: .rollback/9.3.0-12139-x86_64 -> patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139
 OK ten-file rollback/reapply byte-identical
@@ -233,4 +339,4 @@ EXIT_STATUS=0
 
 ## Runtime boundary
 
-This record is deterministic static verification. It does not claim a completed DSM deployment. Immediate live diagnosis should replay the same pre-patch black recording and independently inspect it with `ffprobe`. Long-run closure additionally requires new preview and playback sessions to remain visible for 27–30 hours, recording beyond 3,000 seconds with at least two MP4 rotations, and no new mux/resource regression. On a NAS, rollback must use this same ten-file `./activated.sh -r`; an older nine-file script will not restore `sswebstreamd_backup`.
+This record is deterministic static verification. It does not claim a completed DSM deployment or prove that the `0xCFF2D` runtime condition fired. The supplied failure-period fisheye MP4 was independently verified as 499/499 decodable frames and was rendered successfully by the 12139 fisheye WebGL module. Closure requires both fisheye and both ordinary cameras to keep live preview and new-recording playback visible through the prior next-day failure point and the 93,600-second gate, while recording continues beyond 3,000 seconds with at least two MP4 rotations. Old-file playback is informational because this candidate cannot rewrite existing metadata. On a NAS, rollback must use this same ten-file `./activated.sh -r`; an older nine-file script will not restore `sswebstreamd_backup`.

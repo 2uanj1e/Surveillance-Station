@@ -85,16 +85,10 @@
           "expected": "751d",
           "replacement": "eb45",
           "note": "jump directly to the normal merge point and bypass the 9.3 opaque shared-state/time anomaly handler"
-        },
-        {
-          "offset": "0xcff2d",
-          "expected": "0a442423",
-          "replacement": "90909090",
-          "note": "preserve the real MediaBlock::IsAVC1 result and ignore the 9.3 hidden override"
         }
       ],
-      "note": "follow-up candidate for the approximately 3000-second MP4 rotation regression; bypasses 9.3 shared-state/AVC1 anomaly overrides without changing the 1200-second muxer safety timeout",
-      "patched_sha256": "616d97a0e86f120fb0b80ec176fca9384f02cb7d3d596a13e760a9b7a1009861"
+      "note": "retain the 0xB58A9 normal-path jump for the 3000-second recording regression, but restore the official 9.3 SetAVC1(IsAVC1() | shared_override) merge as the smallest diagnostic A/B for the delayed fisheye regression; keep the 1200-second muxer safety timeout unchanged",
+      "patched_sha256": "055e2796f1958b6729ed61c29a547dfd599d35e508b7e6c2c86bd0cee740e7bf"
     },
     {
       "path": "sbin/sscored",
