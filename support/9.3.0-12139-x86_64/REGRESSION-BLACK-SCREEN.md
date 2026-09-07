@@ -1,3 +1,5 @@
+> Historical analysis retained for traceability. Current candidate, hashes and installation count are defined by `REGRESSION-AVC-INTEGRITY.md`, `patch-manifest.json` and `VERIFICATION.md`. In particular, the e198018 AVC1 OR restoration is superseded; current standard payload has 11 files.
+
 # 9.3.0-12139 x86_64 long-running preview/playback black-screen regression
 
 ## Runtime evidence

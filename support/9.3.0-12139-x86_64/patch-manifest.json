@@ -85,10 +85,16 @@
           "expected": "751d",
           "replacement": "eb45",
           "note": "jump directly to the normal merge point and bypass the 9.3 opaque shared-state/time anomaly handler"
+        },
+        {
+          "offset": "0xcff2d",
+          "expected": "0a442423",
+          "replacement": "90909090",
+          "note": "do not force AVC1 true without constructing the corresponding NAL list; preserve the real format state"
         }
       ],
-      "note": "retain the 0xB58A9 normal-path jump for the 3000-second recording regression, but restore the official 9.3 SetAVC1(IsAVC1() | shared_override) merge as the smallest diagnostic A/B for the delayed fisheye regression; keep the 1200-second muxer safety timeout unchanged",
-      "patched_sha256": "055e2796f1958b6729ed61c29a547dfd599d35e508b7e6c2c86bd0cee740e7bf"
+      "note": "prevent the age/shared-state override from manufacturing true AVC1 with an empty list; retain the 0xB58A9 normal-path jump and 1200-second timeout; pair with the mux library empty-list index guard",
+      "patched_sha256": "616d97a0e86f120fb0b80ec176fca9384f02cb7d3d596a13e760a9b7a1009861"
     },
     {
       "path": "sbin/sscored",
@@ -174,6 +180,20 @@
       ],
       "note": "runtime candidate for long-running preview and playback black screens while the UI still reports recording active",
       "patched_sha256": "73cbaa2b03028e3153c5fb9e05b57fd85f38fbafcfb36da562ef9d750549a7b0"
+    },
+    {
+      "path": "lib/libsslive555.so",
+      "baseline_sha256": "b1ffc9c169f58def1d293241e8d5ba84773f0cd74f9fb78de437a14608e0143a",
+      "patches": [
+        {
+          "offset": "0x30810",
+          "expected": "0f84cdfeffff",
+          "replacement": "0f84ddfeffff",
+          "note": "empty AVC NAL list: skip UpdateHeaderInfo and retain normal processed/original block cleanup; consumed/drop return 0, no fabricated media index"
+        }
+      ],
+      "patched_sha256": "272e4beff7c436dd2d805128184b9264c55573a3e4d232543d3377aeba3b5a9a",
+      "note": "standard 12139 x86_64 only; pathological empty-AVC-list guard, not a general disk I/O recovery patch"
     }
   ]
 }

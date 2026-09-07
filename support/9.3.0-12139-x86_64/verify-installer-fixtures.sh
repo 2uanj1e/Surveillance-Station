@@ -20,12 +20,13 @@ marker = '  if [ "${#REQUIRED_PATCH_FILES[@]}" -gt 0 ]; then\n'
 start = script.index(marker)
 done = script.index("    done\n", start) + len("    done\n")
 end = script.index("  fi\n", done) + len("  fi\n")
+assert end < script.index("  SUCCESS=$(/usr/syno/bin/synopkg stop SurveillanceStation")
 (tmp / "preflight.sh").write_text(script[start:end], encoding="utf-8")
 PY
 
 echo "== actual selector fixtures =="
 fixtures=(
-  "9.3.0-12139 x86_64 EMPTY 10"
+  "9.3.0-12139 x86_64 EMPTY 11"
   "9.3.0-12139 x86_64 _DVA3219 9"
   "9.3.0-12139 x86_64 _DVA3221 9"
   "9.3.0-12139 x86_64 _openvino 9"
@@ -39,6 +40,13 @@ for fixture in "${fixtures[@]}"; do
     set -euo pipefail
     VERSION="$1"; ARCH="$2"; SUFFIX="$3"
     source "$4/selector.sh"
+    if [[ "$VERSION:$ARCH:$SUFFIX" == "9.3.0-12139:x86_64:" ]]; then
+      [[ "${PATCH_FILES[9]}" == "sbin/sswebstreamd" ]]
+      [[ "${PATCH_FILES[10]}" == "lib/libsslive555.so" ]]
+      [[ "${REQUIRED_PATCH_FILES[*]}" == "${PATCH_FILES[*]}" ]]
+    else
+      [[ "${#REQUIRED_PATCH_FILES[@]}" == "0" ]]
+    fi
     index=$((${#PATCH_FILES[@]} - 1))
     printf "%s:%s:%s files=%d last=%s" \
       "$VERSION" "$ARCH" "$SUFFIX" "${#PATCH_FILES[@]}" "${PATCH_FILES[$index]}"
@@ -62,10 +70,12 @@ bash -c '
 echo "NOUNSET_EMPTY_EXIT_STATUS=0"
 
 echo
-echo "== missing required file preflight =="
-mkdir -p "${TMP}/missing"
-set +e
-missing_output="$(bash -c '
+echo "== each missing version-specific file fails before stop =="
+for missing_file in "sbin/sswebstreamd" "lib/libsslive555.so"; do
+  missing_root="${TMP}/missing-${missing_file##*/}"
+  mkdir -p "${missing_root}"
+  set +e
+  missing_output="$(bash -c '
   set -euo pipefail
   WORK_PATH="$1"
   VERSION="9.3.0-12139"
@@ -75,18 +85,22 @@ missing_output="$(bash -c '
   ISDL=false
   source "$2/selector.sh"
   for file in "${REQUIRED_PATCH_FILES[@]}"; do
-    [[ "$file" == "sbin/sswebstreamd" ]] && continue
+    [[ "$file" == "$3" ]] && continue
     target="${WORK_PATH}/patch/${VERSION}/${SS_NAME}/${file}"
     mkdir -p "$(dirname "$target")"
     printf x > "$target"
   done
   source "$2/preflight.sh"
-' _ "${TMP}/missing" "${TMP}" 2>&1)"
-missing_rc=$?
-set -e
-[[ "${missing_rc}" == "1" ]]
-echo "${missing_output}"
-echo "MISSING_EXIT_STATUS=${missing_rc}"
+  touch "$WORK_PATH/stop-reached"
+' _ "${missing_root}" "${TMP}" "${missing_file}" 2>&1)"
+  missing_rc=$?
+  set -e
+  [[ "${missing_rc}" == "1" ]]
+  [[ "${missing_output}" == "Error: required 12139 x86_64 patch file missing or empty: ${missing_file}" ]]
+  [[ ! -e "${missing_root}/stop-reached" ]]
+  echo "${missing_output}"
+  echo "MISSING_FILE=${missing_file} EXIT_STATUS=${missing_rc} STOP_REACHED=false"
+done
 
 echo
 echo "== complete required file preflight =="
@@ -106,5 +120,7 @@ bash -c '
     printf x > "$target"
   done
   source "$2/preflight.sh"
+  touch "$WORK_PATH/stop-reached"
 ' _ "${complete_root}" "${TMP}"
-echo "COMPLETE_EXIT_STATUS=0"
+[[ -f "${complete_root}/stop-reached" ]]
+echo "COMPLETE_EXIT_STATUS=0 STOP_BOUNDARY_REACHED=true"

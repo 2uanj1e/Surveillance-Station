@@ -100,9 +100,9 @@ install() {
     ISDL=true
   fi
 
-  # The 12139 standard x86_64 payload has a required version-specific file.
+  # The 12139 standard x86_64 payload requires both version-specific files.
   # Fail before stopping the package if an old/incomplete local payload or a
-  # tolerated HTTP 404 left that file unavailable.
+  # tolerated HTTP 404 left any required file unavailable.
   if [ "${#REQUIRED_PATCH_FILES[@]}" -gt 0 ]; then
     for F in "${REQUIRED_PATCH_FILES[@]}"; do
       if [ ! -s "${WORK_PATH}/patch/${VERSION}/${SS_NAME}/${F}" ]; then
@@ -208,6 +208,7 @@ PATCH_FILES=(
 
 PATCH_FILES_9_3_0_12139_X86_64_STANDARD=(
   "sbin/sswebstreamd"
+  "lib/libsslive555.so"
 )
 REQUIRED_PATCH_FILES=()
 

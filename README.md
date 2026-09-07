@@ -31,25 +31,26 @@ If this code helps and you wish to support me:
 ---
 ### 9.3.0-12139 support in this branch
 
-- Architecture: `x86_64`
-- Variant: standard Synology NAS package (non-DVA)
-- Payload: `patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139`
-- Reproducible byte-patch manifest: `support/9.3.0-12139-x86_64/patch-manifest.json`
-- 3000-second recording regression analysis: `support/9.3.0-12139-x86_64/REGRESSION-3000S.md`
-- Long-running preview/playback black-screen analysis: `support/9.3.0-12139-x86_64/REGRESSION-BLACK-SCREEN.md`
-- Delayed fisheye preview/playback analysis: `support/9.3.0-12139-x86_64/REGRESSION-FISHEYE-BLACK-SCREEN.md`
-- Full-package 12,489-file / 207-ELF audit: `support/9.3.0-12139-x86_64/AUDIT-ALL-ELF.md`
-- Static verification:
+- Architecture/variant: standard `x86_64` only (not DVA/ARM).
+- Local AVC-state integrity candidate; no claim of completed NAS or multiday validation.
+- Installed payload: `patch/9.3.0-12139/SurveillanceStation-x86_64-9.3.0-12139` (11 files).
+- Current design/limits: `support/9.3.0-12139-x86_64/REGRESSION-AVC-INTEGRITY.md`.
+- Exact tests: `support/9.3.0-12139-x86_64/VERIFICATION.md`.
+- Manifest: `support/9.3.0-12139-x86_64/patch-manifest.json`.
 
-```shell
-python3 tools/build_binary_patch.py \
-  --manifest support/9.3.0-12139-x86_64/patch-manifest.json \
-  --verify-only
+This candidate stops the shared/time state from setting AVC1 without its NAL list,
+and adds a mux guard that drops an empty flagged block without inventing a sample
+index. Other existing payload changes are retained; this is not a general rewrite
+of all write-error handling. Existing corrupt recordings are not repaired.
+
+```sh
+bash support/9.3.0-12139-x86_64/verify.sh
 ```
 
-The resolver detects this directory and appends `sbin/sswebstreamd` only for the standard 9.3.0-12139 x86_64 package; other versions and DVA/ARM variants retain the global file list.
-Use the checkout directly for an offline test. An online test still reads the configured `REPO`/`BRANCH`, so point those variables at the exact candidate branch rather than assuming the upstream default contains it.
-The `sscamerad` payload still needs a continuous recording/file-rotation test beyond 3000 seconds. The version-specific `sswebstreamd` payload also needs new live-preview and playback sessions to remain visible for 27–30 hours. One failure-period fisheye MP4 is independently verified as decodable; restoring the official AVC1 merge is a diagnostic candidate and still requires a next-day four-camera live A/B test.
+Use a separate complete offline copy, not mixed files from older candidates.
+Rollback on a NAS must use this candidate's 11-file installer after checking backup
+identities; old scripts omit the new mux library. See the support README for isolated
+regression dependencies, rollback, and the live acceptance gate.
 
 ---
 ### 破解授权 Crack License

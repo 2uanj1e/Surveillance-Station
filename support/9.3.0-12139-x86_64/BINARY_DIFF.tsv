@@ -8,6 +8,7 @@ lib/libssutils.so	0x589db8	2f6c6963656e73655f	73796e6f6c6f67792e	license endpoin
 lib/libssutils.so	0x589dc2	6865636b2e7068703f6473534e3d	6f6d000000000000000000000000	license endpoint suffix
 lib/libssutils.so	0x589e08	73796e6f7375727665696c6c616e63652e73796e6f6c6f67792e636f6d	3139322e3136382e3235302e3235300000000000000000000000000000	license service host
 sbin/sscamerad	0xb58a9	751d	eb45	jump directly to the normal merge point and bypass the 9.3 opaque shared-state/time anomaly handler
+sbin/sscamerad	0xcff2d	0a442423	90909090	do not force AVC1 true without constructing the corresponding NAL list; preserve the real format state
 sbin/sscored	0x4e14	0f8c56ffffff	e957ffffff90	turn the deadline branch into an unconditional loop
 sbin/sscored	0x6390	415455	31c0c3	periodic license-maintenance thread: return success
 sbin/ssdaemonmonitord	0x7816	01	00	disable the periodic monitor flag
@@ -15,3 +16,4 @@ sbin/ssroutined	0x18af2	0f8879080000	909090909090	continue the key reconciliatio
 sbin/ssroutined	0x1936b	0f8987f7ffff	e988f7ffff90	make the key-count continuation unconditional
 sbin/ssmessaged	0x11c80	415741	31c0c3	license quota rectification helper: return success
 sbin/sswebstreamd	0x2f363	0f84b7050000	e95d04000090	always parse the requested blMux value instead of forcing it off through the 9.3 shared-state/93600-second gate
+lib/libsslive555.so	0x30810	0f84cdfeffff	0f84ddfeffff	empty AVC NAL list: skip UpdateHeaderInfo and retain normal processed/original block cleanup; consumed/drop return 0, no fabricated media index
